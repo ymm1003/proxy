@@ -31,7 +31,22 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Build Windows x64 executable
-        run: pyinstaller --noconfirm --clean Socks5Proxy.spec
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean Socks5Proxy.spec 2>&1 | Tee-Object -FilePath build-log.txt
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content build-log.txt | Select-String -Pattern "ERROR|Error|Traceback|Exception|failed" |
+              Select-Object -Last 20 | ForEach-Object { Write-Host "::error::$($_.Line)" }
+            exit $LASTEXITCODE
+          }
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-log.txt
+          if-no-files-found: ignore
 
       - name: Verify PE32+ x64 architecture
         shell: pwsh

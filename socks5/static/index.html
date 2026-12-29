@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOCKS5 代理控制台</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --surface: #ffffff;
+    --soft: #f8fafc;
+    --border: #e3e8f2;
+    --text: #17213a;
+    --muted: #6c7791;
+    --primary: #4f46e5;
+    --primary-hover: #4338ca;
+    --primary-soft: #eef2ff;
+    --success: #0ea472;
+    --success-soft: #e6f8f1;
+    --danger: #e5484d;
+    --danger-soft: #fdecec;
+    --warn: #d97706;
+    --shadow: 0 1px 2px rgba(20,30,60,.04), 0 8px 24px rgba(20,30,60,.05);
+    --radius: 14px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .topbar {
+    background: rgba(255,255,255,.88); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20;
+  }
+  .topbar-inner {
+    max-width: 1240px; margin: 0 auto; padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-icon {
+    width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #6366f1, #4338ca); color: #fff;
+    box-shadow: 0 6px 16px rgba(79,70,229,.28);
+  }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.2px; }
+  .brand p { margin: 0; font-size: 11px; color: var(--muted); }
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; background: #f1f3f8; color: var(--muted);
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa5bd; }
+  .pill.running { background: var(--success-soft); color: #087a54; }
+  .pill.running .dot { background: var(--success); box-shadow: 0 0 0 3px rgba(14,164,114,.18); }
+  .pill.stopped { background: var(--danger-soft); color: #b92b30; }
+  .pill.stopped .dot { background: var(--danger); }
+  .btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    padding: 7px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: .15s ease; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { border-color: #c7d0e3; background: var(--soft); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+  .btn.danger { color: var(--danger); border-color: #f6d4d5; background: var(--danger-soft); }
+  .btn.danger:hover { background: #fbdede; }
+  .btn.sm { padding: 4px 10px; font-size: 12px; border-radius: 7px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 22px 24px 48px; }
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px;
+  }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .stat { padding: 15px 17px; }
+  .stat-label { color: var(--muted); font-size: 12px; font-weight: 500; }
+  .stat-value { font-size: 22px; font-weight: 700; margin-top: 5px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+  .stat-sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .stat-value.up { color: var(--primary); }
+  .stat-value.down { color: var(--success); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+  .tab {
+    border: 0; background: none; padding: 10px 18px; font-size: 13px; font-weight: 600; color: var(--muted);
+    cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: .15s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 15px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .panel-title { font-size: 14px; font-weight: 700; }
+  .panel-desc { color: var(--muted); font-size: 12px; }
+  .panel-body { padding: 18px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  input[type=text], input[type=number], input[type=password], select, textarea {
+    font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 11px; outline: none; transition: .15s; width: 100%;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,.12); }
+  textarea { resize: vertical; min-height: 92px; font-family: var(--mono); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .4px; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 10px 12px; border-bottom: 1px solid #f0f3f9; vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: #fafbff; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .tag {
+    display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600;
+    background: var(--primary-soft); color: var(--primary);
+  }
+  .tag.udp { background: #fff4e5; color: #b45309; }
+  .tag.bind { background: #eef6ff; color: #0369a1; }
+  .empty { text-align: center; color: var(--muted); padding: 44px 12px; font-size: 13px; }
+  .logbox {
+    background: #0f172a; color: #dbe4f5; border-radius: 10px; padding: 12px 14px;
+    font-family: var(--mono); font-size: 12px; line-height: 1.75; height: 400px; overflow: auto;
+  }
+  .log-line { display: flex; gap: 10px; white-space: pre-wrap; word-break: break-word; }
+  .log-time { color: #64748b; flex: none; }
+  .log-level { flex: none; width: 62px; font-weight: 700; }
+  .lv-DEBUG { color: #7dd3fc; }
+  .lv-INFO { color: #34d399; }
+  .lv-WARNING { color: #fbbf24; }
+  .lv-ERROR { color: #f87171; }
+  .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px 24px; }
+  fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 18px; margin: 0; }
+  legend { padding: 0 7px; font-size: 12px; font-weight: 700; color: var(--primary); }
+  .field { margin-bottom: 13px; }
+  .field:last-child { margin-bottom: 0; }
+  .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 5px; }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; }
+  .switch-row label { font-size: 12px; font-weight: 600; }
+  .switch { position: relative; width: 40px; height: 22px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; cursor: pointer; transition: .2s;
+  }
+  .slider::before {
+    content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.2);
+  }
+  .switch input:checked + .slider { background: var(--primary); }
+  .switch input:checked + .slider::before { transform: translateX(18px); }
+  .form-footer { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+  .toast {
+    position: fixed; right: 24px; bottom: 24px; z-index: 50; padding: 11px 16px; border-radius: 10px;
+    background: #17213a; color: #fff; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.18);
+    opacity: 0; transform: translateY(10px); pointer-events: none; transition: .2s;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { background: #b92b30; }
+  .footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 26px; }
+  .footer code { background: #e9edf6; padding: 2px 6px; border-radius: 5px; font-family: var(--mono); }
+  @media (max-width: 760px) {
+    .form-grid { grid-template-columns: 1fr; }
+    .wrap, .topbar-inner { padding-left: 14px; padding-right: 14px; }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/>
+        </svg>
+      </div>
+      <div>
+        <h1>SOCKS5 代理控制台</h1>
+        <p>RFC 1928 / 1929 · 本地管理与实时监控</p>
+      </div>
+    </div>
+    <div class="toolbar">
+      <span id="statusPill" class="pill"><span class="dot"></span><span id="statusText">连接中</span></span>
+      <button id="btnStart" class="btn primary">启动</button>
+      <button id="btnStop" class="btn">停止</button>
+      <button id="btnRestart" class="btn">重启</button>
+      <button id="btnCopy" class="btn" title="复制代理地址">复制代理地址</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="stats">
+    <div class="card stat"><div class="stat-label">活跃连接</div><div class="stat-value" id="sActive">0</div><div class="stat-sub" id="sMax">最大 200</div></div>
+    <div class="card stat"><div class="stat-label">累计连接</div><div class="stat-value" id="sTotal">0</div><div class="stat-sub">TCP + UDP 会话</div></div>
+    <div class="card stat"><div class="stat-label">上传流量</div><div class="stat-value up" id="sUp">0 B</div><div class="stat-sub">客户端 → 目标</div></div>
+    <div class="card stat"><div class="stat-label">下载流量</div><div class="stat-value down" id="sDown">0 B</div><div class="stat-sub">目标 → 客户端</div></div>
+    <div class="card stat"><div class="stat-label">UDP 数据包</div><div class="stat-value" id="sUdp">0</div><div class="stat-sub">已转发报文</div></div>
+    <div class="card stat"><div class="stat-label">运行时长</div><div class="stat-value" id="sUptime">0s</div><div class="stat-sub" id="sErrors">错误 0</div></div>
+  </section>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="connections">连接监控</button>
+    <button class="tab" data-tab="logs">运行日志</button>
+    <button class="tab" data-tab="config">配置管理</button>
+  </div>
+
+  <section id="tab-connections" class="panel active card">
+    <div class="panel-head">
+      <div><div class="panel-title">实时连接</div><div class="panel-desc">当前活跃的 SOCKS5 会话，可手动断开</div></div>
+      <div class="row"><input id="connFilter" type="text" placeholder="筛选目标 / 客户端 / 用户" style="width:240px"></div>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>会话 ID</th><th>客户端</th><th>目标地址</th><th>命令</th><th>用户</th><th>时长</th><th>↑ 上传</th><th>↓ 下载</th><th>操作</th></tr></thead>
+        <tbody id="connBody"><tr><td colspan="9" class="empty">暂无活跃连接</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="tab-logs" class="panel card">
+    <div class="panel-head">
+      <div><div class="panel-title">运行日志</div><div class="panel-desc">最近 500 条事件</div></div>
+      <div class="row">
+        <select id="logLevel" style="width:120px">
+          <option value="">全部级别</option><option value="INFO">INFO 及以上</option>
+          <option value="WARNING">WARNING 及以上</option><option value="ERROR">仅 ERROR</option>
+        </select>
+        <label class="row" style="font-size:12px;color:var(--muted)"><input id="autoScroll" type="checkbox" checked style="width:auto"> 自动滚动</label>
+        <button id="btnClearLogs" class="btn sm">清空</button>
+      </div>
+    </div>
+    <div class="panel-body"><div id="logBox" class="logbox"></div></div>
+  </section>
+
+  <section id="tab-config" class="panel card">
+    <div class="panel-head">
+      <div><div class="panel-title">服务配置</div><div class="panel-desc">保存后自动重启代理以生效；管理面板端口需重启程序生效</div></div>
+      <button id="btnReloadConfig" class="btn sm">重新载入</button>
+    </div>
+    <div class="panel-body">
+      <form id="configForm">
+        <div class="form-grid">
+          <fieldset>
+            <legend>监听设置</legend>
+            <div class="field"><label for="cListenHost">代理监听地址</label><input id="cListenHost" type="text" placeholder="127.0.0.1 或 0.0.0.0"></div>
+            <div class="field"><label for="cListenPort">代理端口</label><input id="cListenPort" type="number" min="1" max="65535"></div>
+            <div class="field"><label for="cUiHost">管理面板地址</label><input id="cUiHost" type="text"><div class="hint">建议保持 127.0.0.1，避免暴露到公网</div></div>
+            <div class="field"><label for="cUiPort">管理面板端口</label><input id="cUiPort" type="number" min="1" max="65535"><div class="hint">修改后需重启程序生效</div></div>
+          </fieldset>
+          <fieldset>
+            <legend>身份认证 (RFC 1929)</legend>
+            <div class="switch-row"><label for="cAuthEnabled">启用用户名 / 密码认证</label><span class="switch"><input id="cAuthEnabled" type="checkbox"><span class="slider"></span></span></div>
+            <div class="field"><label for="cUsername">用户名</label><input id="cUsername" type="text" autocomplete="off"></div>
+            <div class="field"><label for="cPassword">密码</label><input id="cPassword" type="password" autocomplete="new-password"><div class="hint">留空或保持 ******** 表示不修改已有密码</div></div>
+          </fieldset>
+          <fieldset>
+            <legend>访问控制 (ACL)</legend>
+            <div class="field"><label for="cAclMode">策略模式</label>
+              <select id="cAclMode"><option value="off">关闭（允许所有）</option><option value="allow">白名单（仅允许命中）</option><option value="deny">黑名单（拒绝命中）</option></select>
+            </div>
+            <div class="field"><label for="cAclRules">规则列表（每行一条）</label>
+              <textarea id="cAclRules" placeholder="example.com&#10;*.internal.local&#10;192.168.0.0/16"></textarea>
+              <div class="hint">支持精确域名、*.后缀通配、IP 与 CIDR 网段</div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>性能与日志</legend>
+            <div class="field"><label for="cMaxConn">最大并发连接</label><input id="cMaxConn" type="number" min="1" max="10000"></div>
+            <div class="field"><label for="cIdleTimeout">TCP 空闲超时（秒）</label><input id="cIdleTimeout" type="number" min="5" max="86400"></div>
+            <div class="field"><label for="cUdpTimeout">UDP 映射超时（秒）</label><input id="cUdpTimeout" type="number" min="1" max="3600"></div>
+            <div class="field"><label for="cLogLevel">日志级别</label><select id="cLogLevel"><option>DEBUG</option><option>INFO</option><option>WARNING</option><option>ERROR</option></select></div>
+          </fieldset>
+        </div>
+        <div class="form-footer">
+          <button id="btnSaveConfig" class="btn primary" type="submit">保存并应用</button>
+          <button id="btnResetConfig" class="btn" type="button">放弃修改</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <div class="footer">客户端示例：<code id="curlExample">curl --socks5 127.0.0.1:1080 https://example.com</code></div>
+</main>
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let currentStatus = {};
+let configDirty = false;
+let activeTab = 'connections';
+let toastTimer = null;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  const u = ['KB','MB','GB','TB'];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return n.toFixed(1) + ' ' + u[i];
+}
+function fmtUptime(sec) {
+  sec = Number(sec) || 0;
+  if (sec < 60) return Math.floor(sec) + 's';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+  return (h ? h + 'h ' : '') + m + 'm ' + s + 's';
+}
+function toast(msg, err = false) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (err ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = 'toast', 2800);
+}
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: {'Content-Type': 'application/json'},
+    ...options
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+function setStatus(st) {
+  currentStatus = st;
+  const running = st.state === 'running';
+  $('statusPill').className = 'pill ' + (running ? 'running' : 'stopped');
+  $('statusText').textContent = running
+    ? ('运行中 · ' + st.listen_host + ':' + st.listen_port)
+    : (st.state === 'stopped' ? '已停止' : st.state);
+  $('btnStart').disabled = running || st.state === 'starting';
+  $('btnStop').disabled = !running;
+  $('btnRestart').disabled = st.state === 'starting' || st.state === 'stopping';
+  $('sActive').textContent = st.active_connections;
+  $('sTotal').textContent = st.total_connections;
+  $('sUp').textContent = fmtBytes(st.bytes_up);
+  $('sDown').textContent = fmtBytes(st.bytes_down);
+  $('sUdp').textContent = st.udp_packets;
+  $('sUptime').textContent = fmtUptime(st.uptime);
+  $('sErrors').textContent = '错误 ' + st.errors;
+  $('sMax').textContent = '监听 ' + st.listen_host + ':' + st.listen_port;
+  const auth = st.auth_user ? st.auth_user + '@' : '';
+  $('curlExample').textContent = 'curl --socks5 ' + auth + st.listen_host + ':' + st.listen_port + ' https://example.com';
+  $('btnCopy').textContent = '复制 ' + st.listen_host + ':' + st.listen_port;
+}
+function renderConnections(items) {
+  const q = $('connFilter').value.trim().toLowerCase();
+  const rows = items.filter(s => !q || [s.id,s.client,s.target,s.user].some(v => String(v).toLowerCase().includes(q)));
+  if (!rows.length) {
+    $('connBody').innerHTML = '<tr><td colspan="9" class="empty">' + (q ? '没有匹配的会话' : '暂无活跃连接') + '</td></tr>';
+    return;
+  }
+  $('connBody').innerHTML = rows.map(s => {
+    const cls = s.command === 'UDP' ? 'udp' : (s.command === 'BIND' ? 'bind' : '');
+    return '<tr>' +
+      '<td class="mono">' + esc(s.id) + '</td>' +
+      '<td class="mono">' + esc(s.client) + '</td>' +
+      '<td class="mono">' + esc(s.target) + '</td>' +
+      '<td><span class="tag ' + cls + '">' + esc(s.command) + '</span></td>' +
+      '<td>' + esc(s.user) + '</td>' +
+      '<td>' + esc(s.duration) + 's</td>' +
+      '<td class="mono">' + fmtBytes(s.bytes_up) + '</td>' +
+      '<td class="mono">' + fmtBytes(s.bytes_down) + '</td>' +
+      '<td><button class="btn sm danger" data-kill="' + esc(s.id) + '">断开</button></td>' +
+    '</tr>';
+  }).join('');
+}
+function renderLogs(logs) {
+  const box = $('logBox');
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.innerHTML = logs.map(l =>
+    '<div class="log-line"><span class="log-time">' + esc(l.time) + '</span>' +
+    '<span class="log-level lv-' + esc(l.level) + '">' + esc(l.level) + '</span>' +
+    '<span>' + esc(l.message) + '</span></div>'
+  ).join('');
+  if (nearBottom && $('autoScroll').checked) box.scrollTop = box.scrollHeight;
+}
+function fillConfig(cfg) {
+  $('cListenHost').value = cfg.listen_host;
+  $('cListenPort').value = cfg.listen_port;
+  $('cUiHost').value = cfg.ui_host;
+  $('cUiPort').value = cfg.ui_port;
+  $('cAuthEnabled').checked = !!cfg.auth_enabled;
+  $('cUsername').value = cfg.username || '';
+  $('cPassword').value = cfg.password || '';
+  $('cAclMode').value = cfg.acl_mode;
+  $('cAclRules').value = (cfg.acl_rules || []).join('\n');
+  $('cMaxConn').value = cfg.max_connections;
+  $('cIdleTimeout').value = cfg.idle_timeout;
+  $('cUdpTimeout').value = cfg.udp_timeout;
+  $('cLogLevel').value = cfg.log_level;
+  configDirty = false;
+}
+async function loadConfig() {
+  try { fillConfig(await api('/api/config')); }
+  catch (e) { toast('加载配置失败: ' + e.message, true); }
+}
+async function refresh() {
+  try {
+    const [st, conn, log] = await Promise.all([
+      api('/api/status'),
+      activeTab === 'connections' ? api('/api/connections') : Promise.resolve(null),
+      activeTab === 'logs' ? api('/api/logs?limit=300&level=' + encodeURIComponent($('logLevel').value)) : Promise.resolve(null)
+    ]);
+    setStatus(st);
+    if (conn) renderConnections(conn.connections);
+    if (log) renderLogs(log.logs);
+  } catch (e) { toast('刷新失败: ' + e.message, true); }
+}
+async function action(path, successMsg) {
+  try {
+    const st = await api(path, {method: 'POST'});
+    setStatus(st);
+    if (successMsg) toast(successMsg);
+  } catch (e) { toast(e.message, true); }
+}
+
+$('btnStart').onclick = () => action('/api/start', '代理已启动');
+$('btnStop').onclick = () => action('/api/stop', '代理已停止');
+$('btnRestart').onclick = () => action('/api/restart', '代理已重启');
+$('btnCopy').onclick = async () => {
+  const url = 'socks5://' + currentStatus.listen_host + ':' + currentStatus.listen_port;
+  try { await navigator.clipboard.writeText(url); toast('已复制 ' + url); }
+  catch { toast(url); }
+};
+$('btnClearLogs').onclick = async () => {
+  try { await api('/api/logs/clear', {method:'POST'}); renderLogs([]); toast('日志已清空'); }
+  catch (e) { toast(e.message, true); }
+};
+$('logLevel').onchange = () => refresh();
+$('connFilter').oninput = () => refresh();
+$('connBody').onclick = async e => {
+  const btn = e.target.closest('[data-kill]');
+  if (!btn) return;
+  try { await api('/api/kill?id=' + encodeURIComponent(btn.dataset.kill), {method:'POST'}); toast('会话已断开'); refresh(); }
+  catch (err) { toast(err.message, true); }
+};
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    $('tab-' + tab.dataset.tab).classList.add('active');
+    activeTab = tab.dataset.tab;
+    if (activeTab === 'config' && !configDirty) loadConfig();
+    refresh();
+  };
+});
+['cListenHost','cListenPort','cUiHost','cUiPort','cAuthEnabled','cUsername','cPassword',
+ 'cAclMode','cAclRules','cMaxConn','cIdleTimeout','cUdpTimeout','cLogLevel'].forEach(id => {
+  $(id).addEventListener('input', () => configDirty = true);
+});
+$('btnReloadConfig').onclick = () => { loadConfig(); toast('已重新载入配置'); };
+$('btnResetConfig').onclick = () => loadConfig();
+$('configForm').onsubmit = async e => {
+  e.preventDefault();
+  const body = {
+    listen_host: $('cListenHost').value.trim(),
+    listen_port: Number($('cListenPort').value),
+    ui_host: $('cUiHost').value.trim(),
+    ui_port: Number($('cUiPort').value),
+    auth_enabled: $('cAuthEnabled').checked,
+    username: $('cUsername').value.trim(),
+    password: $('cPassword').value,
+    acl_mode: $('cAclMode').value,
+    acl_rules: $('cAclRules').value.split('\n').map(s => s.trim()).filter(Boolean),
+    max_connections: Number($('cMaxConn').value),
+    idle_timeout: Number($('cIdleTimeout').value),
+    udp_timeout: Number($('cUdpTimeout').value),
+    log_level: $('cLogLevel').value
+  };
+  try {
+    const cfg = await api('/api/config', {method:'PUT', body: JSON.stringify(body)});
+    fillConfig(cfg);
+    setStatus(await api('/api/status'));
+    toast('配置已保存并应用');
+  } catch (err) { toast('保存失败: ' + err.message, true); }
+};
+
+loadConfig();
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 1500);
+</script>
+</body>
+</html>

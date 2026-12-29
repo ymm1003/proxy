@@ -49,8 +49,8 @@ class WebUI:
         )
         addr = self.bound_address
         assert addr is not None
-        print(f"  SOCKS5 代理  : {cfg.listen_host}:{cfg.listen_port}")
-        print(f"  管理控制台   : http://{addr[0]}:{addr[1]}")
+        print(f"  SOCKS5 proxy : {cfg.listen_host}:{cfg.listen_port}")
+        print(f"  Web console  : http://{addr[0]}:{addr[1]}")
         return addr
 
     async def stop(self) -> None:

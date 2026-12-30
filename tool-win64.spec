@@ -24,7 +24,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name="Socks5Proxy-win64",
+    name="tool-win64",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

@@ -6,8 +6,8 @@ python -m pip install -r requirements-build.txt || goto :error
 echo == Running tests ==
 python -m unittest discover -s tests -v || goto :error
 echo == Building Windows x64 exe ==
-pyinstaller --noconfirm --clean Socks5Proxy.spec || goto :error
-echo == Done: dist\Socks5Proxy-win64.exe ==
+pyinstaller --noconfirm --clean tool-win64.spec || goto :error
+echo == Done: dist\tool-win64.exe ==
 pause
 exit /b 0
 :error

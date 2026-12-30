@@ -3,6 +3,7 @@ __pycache__/
 config.json
 build/
 dist/
+*.exe
 *.log
 .DS_Store
 .workbuddy/

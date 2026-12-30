@@ -42,7 +42,7 @@ jobs:
       - name: Build Windows x64 executable
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean Socks5Proxy.spec 2>&1 | Tee-Object -FilePath build-log.txt
+          pyinstaller --noconfirm --clean tool-win64.spec 2>&1 | Tee-Object -FilePath build-log.txt
           if ($LASTEXITCODE -ne 0) {
             Get-Content build-log.txt | Select-String -Pattern "ERROR|Error|Traceback|Exception|failed" |
               Select-Object -Last 20 | ForEach-Object { Write-Host "::error::$($_.Line)" }
@@ -62,7 +62,7 @@ jobs:
       - name: Verify PE32+ x64 architecture
         shell: pwsh
         run: |
-          $exe = "dist\Socks5Proxy-win64.exe"
+          $exe = "dist\tool-win64.exe"
           if (-not (Test-Path $exe)) { throw "Build output missing: $exe" }
           $bytes = [System.IO.File]::ReadAllBytes($exe)
           $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3C)
@@ -73,12 +73,12 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Socks5Proxy-win64
-          path: dist/Socks5Proxy-win64.exe
+          name: tool-win64
+          path: dist/tool-win64.exe
           if-no-files-found: error
 
       - name: Publish release on tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/Socks5Proxy-win64.exe
+          files: dist/tool-win64.exe

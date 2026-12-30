@@ -48,15 +48,15 @@ class ProxyApp:
         self.manager.clear_logs()
         await self.start_proxy()
 
-    async def apply_config(self, new_config: Config, save: bool = True) -> None:
-        if (
-            self.manager.state == "running"
-            and (
-                new_config.ui_host != self.config.ui_host
-                or new_config.ui_port != self.config.ui_port
-            )
-        ):
-            raise ValueError("管理面板地址或端口需重启程序后生效，请先停止代理再修改")
+    async def apply_config(self, new_config: Config, save: bool = True) -> tuple[str, int] | None:
+        ui_changed = (
+            new_config.ui_host != self.config.ui_host
+            or new_config.ui_port != self.config.ui_port
+        )
+        new_ui_addr: tuple[str, int] | None = None
+        if ui_changed and self.webui.bound_address is not None:
+            # Bind the new console port first; on failure the old listener stays intact.
+            new_ui_addr = await self.webui.rebind(new_config.ui_host, new_config.ui_port)
         was_running = self.manager.state == "running"
         if was_running:
             await self.stop_proxy()
@@ -68,6 +68,7 @@ class ProxyApp:
             self.manager.log("INFO", f"配置已保存到 {self.config_path}")
         if was_running:
             await self.start_proxy()
+        return new_ui_addr
 
     async def start(self) -> tuple[str, int]:
         ui_addr = await self.webui.start()

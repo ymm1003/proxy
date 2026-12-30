@@ -9,6 +9,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -340,6 +341,84 @@ class Socks5Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(app.manager.state, "stopped")
         await asyncio.to_thread(post, "/api/start")
         self.assertEqual(app.manager.state, "running")
+
+    async def test_web_ui_port_rebind(self):
+        app = await self.start_app()
+        old_addr = await app.webui.start()
+        old_port = old_addr[1]
+        new_port = free_port()
+        body = {**app.config.to_dict(mask_password=False), "ui_port": new_port}
+
+        def put_config() -> dict:
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{old_port}/api/config",
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="PUT",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return json.loads(resp.read())
+
+        result = await asyncio.to_thread(put_config)
+        self.assertEqual(result["ui_port"], new_port)
+        self.assertEqual(result["ui_addr"], ["127.0.0.1", new_port])
+        self.assertEqual(json.loads(self.config_path.read_text(encoding="utf-8"))["ui_port"], new_port)
+
+        def get_status(port: int) -> dict:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=5) as resp:
+                return json.loads(resp.read())
+
+        self.assertEqual((await asyncio.to_thread(get_status, new_port))["state"], "running")
+        with self.assertRaises(OSError):
+            await asyncio.to_thread(get_status, old_port)
+
+        # Proxy remains functional after the console has moved.
+        port = app.server.bound_address[1]
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            await negotiate(reader, writer, [METHOD_NO_AUTH])
+            writer.write(build_request(CMD_CONNECT, "127.0.0.1", self.echo_tcp_port))
+            await writer.drain()
+            self.assertEqual((await parse_reply(reader))[0], 0)
+        finally:
+            writer.close()
+
+    async def test_web_ui_port_rebind_conflict(self):
+        app = await self.start_app()
+        ui_addr = await app.webui.start()
+        app.config.save(self.config_path)
+        blocker = await asyncio.get_running_loop().create_server(
+            EchoTcpProtocol, "127.0.0.1", 0
+        )
+        busy_port = blocker.sockets[0].getsockname()[1]
+        body = {**app.config.to_dict(mask_password=False), "ui_port": busy_port}
+        try:
+            def put_config() -> None:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{ui_addr[1]}/api/config",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="PUT",
+                )
+                urllib.request.urlopen(req, timeout=5)
+
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                await asyncio.to_thread(put_config)
+            self.assertEqual(ctx.exception.code, 400)
+            self.assertEqual(app.config.ui_port, ui_addr[1])
+            self.assertEqual(
+                json.loads(self.config_path.read_text(encoding="utf-8"))["ui_port"], ui_addr[1]
+            )
+            def get_status() -> int:
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{ui_addr[1]}/api/status", timeout=5
+                ) as resp:
+                    return resp.status
+
+            self.assertEqual(await asyncio.to_thread(get_status), 200)
+        finally:
+            blocker.close()
+            await blocker.wait_closed()
 
 
 if __name__ == "__main__":

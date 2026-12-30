@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -58,6 +59,39 @@ class WebUI:
             self._server.close()
             await self._server.wait_closed()
             self._server = None
+
+    async def rebind(self, host: str, port: int) -> tuple[str, int]:
+        """Bind the console to a new address, then release the previous listener."""
+        old = self._server
+        old_addr = self.bound_address
+        # Windows SO_REUSEADDR can bind an already-listening port; probe first
+        # (unless the target is just the current listener being re-bound).
+        if old_addr is None or old_addr[1] != port:
+            probe_host = "127.0.0.1" if host == "0.0.0.0" else ("::1" if host == "::" else host)
+            family = socket.AF_INET6 if ":" in probe_host else socket.AF_INET
+            with socket.socket(family, socket.SOCK_STREAM) as probe:
+                probe.settimeout(0.2)
+                try:
+                    probe.connect((probe_host, port))
+                except OSError:
+                    pass
+                else:
+                    raise ValueError(f"管理面板端口 {port} 已被占用")
+        try:
+            server = await asyncio.start_server(self._handle, host, port, reuse_address=True)
+        except OSError as exc:
+            raise ValueError(f"无法监听管理面板地址 {host}:{port}: {exc}") from exc
+        sockname = server.sockets[0].getsockname()
+        new_addr = (str(sockname[0]), int(sockname[1]))
+        self._server = server
+        if old is not None:
+            old.close()
+            # Do not await wait_closed() inline: the current HTTP request is still
+            # handled by the old server, so waiting could deadlock this request.
+            closing = asyncio.create_task(old.wait_closed())
+            closing.add_done_callback(lambda _t: None)
+        print(f"  Web console moved: http://{new_addr[0]}:{new_addr[1]}")
+        return new_addr
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
@@ -162,10 +196,13 @@ class WebUI:
                 if not isinstance(data, dict):
                     return fail(400, "请求体必须是 JSON 对象")
                 new_cfg = Config.from_dict(data, base=self.app.config)
-                await self.app.apply_config(new_cfg)
+                new_ui_addr = await self.app.apply_config(new_cfg)
             except (ValueError, UnicodeDecodeError, json.JSONDecodeError, OSError) as exc:
                 return fail(400, str(exc))
-            return ok(self.app.config.to_dict())
+            result = self.app.config.to_dict()
+            if new_ui_addr is not None:
+                result["ui_addr"] = list(new_ui_addr)
+            return ok(result)
         if path == "/api/start" and method == "POST":
             try:
                 await self.app.start_proxy()

@@ -238,7 +238,7 @@
 
   <section id="tab-config" class="panel card">
     <div class="panel-head">
-      <div><div class="panel-title">服务配置</div><div class="panel-desc">保存后自动重启代理以生效；管理面板端口需重启程序生效</div></div>
+      <div><div class="panel-title">服务配置</div><div class="panel-desc">保存后自动重启代理以生效；管理面板地址/端口保存后立即生效并自动跳转</div></div>
       <button id="btnReloadConfig" class="btn sm">重新载入</button>
     </div>
     <div class="panel-body">
@@ -249,7 +249,7 @@
             <div class="field"><label for="cListenHost">代理监听地址</label><input id="cListenHost" type="text" placeholder="127.0.0.1 或 0.0.0.0"></div>
             <div class="field"><label for="cListenPort">代理端口</label><input id="cListenPort" type="number" min="1" max="65535"></div>
             <div class="field"><label for="cUiHost">管理面板地址</label><input id="cUiHost" type="text"><div class="hint">建议保持 127.0.0.1，避免暴露到公网</div></div>
-            <div class="field"><label for="cUiPort">管理面板端口</label><input id="cUiPort" type="number" min="1" max="65535"><div class="hint">修改后需重启程序生效</div></div>
+            <div class="field"><label for="cUiPort">管理面板端口</label><input id="cUiPort" type="number" min="1" max="65535"><div class="hint">修改后立即生效，页面将自动跳转到新地址</div></div>
           </fieldset>
           <fieldset>
             <legend>身份认证 (RFC 1929)</legend>
@@ -479,6 +479,18 @@ $('configForm').onsubmit = async e => {
     const cfg = await api('/api/config', {method:'PUT', body: JSON.stringify(body)});
     fillConfig(cfg);
     setStatus(await api('/api/status'));
+    if (cfg.ui_addr) {
+      let host = cfg.ui_addr[0];
+      if (host === '0.0.0.0') host = '127.0.0.1';
+      if (host === '::') host = '[::1]';
+      else if (host.includes(':')) host = '[' + host + ']';
+      const newHost = (host + ':' + cfg.ui_addr[1]).toLowerCase();
+      if (newHost !== location.host.toLowerCase()) {
+        toast('管理面板已切换到 ' + newHost + '，正在跳转…');
+        setTimeout(() => { location.href = 'http://' + newHost + '/'; }, 800);
+        return;
+      }
+    }
     toast('配置已保存并应用');
   } catch (err) { toast('保存失败: ' + err.message, true); }
 };
